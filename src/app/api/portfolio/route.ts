@@ -30,7 +30,7 @@ export async function GET() {
 
 export async function PUT(request: Request) {
   // Only authenticated admins can save portfolio changes.
-  if (!verifyAdminSession(request)) {
+  if (!(await verifyAdminSession(request))) {
     return NextResponse.json(
       { success: false, message: "Unauthorized. Please log in." },
       { status: 401 }

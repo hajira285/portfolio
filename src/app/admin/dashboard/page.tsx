@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 
 type Project = { id: number; title: string; description: string; tech: string; link: string };
@@ -41,8 +42,17 @@ export default function AdminDashboardPage() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [projectForm, setProjectForm] = useState({ title: "", description: "", tech: "", link: "" });
   const [menuOpen, setMenuOpen] = useState(false);
-  const [adminTab, setAdminTab] = useState<"overview" | "profile" | "projects" | "skills" | "appearance">("overview");
-
+const [adminTab, setAdminTab] = useState<
+  "overview" | "profile" | "projects" | "skills" | "appearance" | "account"
+>("overview");
+const [currentUsername, setCurrentUsername] = useState("");
+const [currentPassword, setCurrentPassword] = useState("");
+const [newUsername, setNewUsername] = useState("");
+const [newPassword, setNewPassword] = useState("");
+const [confirmPassword, setConfirmPassword] = useState("");
+const [accountLoading, setAccountLoading] = useState(false);
+const [accountMessage, setAccountMessage] = useState("");
+const [accountError, setAccountError] = useState("");
   useEffect(() => {
     const loadPortfolio = async () => {
       try {
@@ -51,7 +61,14 @@ export default function AdminDashboardPage() {
           router.replace("/admin");
           return;
         }
+const accountResponse = await fetch("/api/admin/account", {
+  cache: "no-store",
+});
 
+if (accountResponse.ok) {
+  const accountData = await accountResponse.json();
+  setCurrentUsername(accountData.username || "");
+}
         const response = await fetch("/api/portfolio", { cache: "no-store" });
         if (!response.ok) throw new Error("Could not load portfolio from Neon");
 
@@ -123,6 +140,54 @@ export default function AdminDashboardPage() {
   const handleLogout = async () => {
     await fetch("/api/admin/logout", { method: "POST" });
     router.replace("/admin");
+  };
+
+  const handleAccountUpdate = async (
+    event: FormEvent<HTMLFormElement>
+  ) => {
+    event.preventDefault();
+    setAccountError("");
+    setAccountMessage("");
+
+    if (!newUsername.trim() && !newPassword) {
+      setAccountError("Enter a new username or a new password.");
+      return;
+    }
+    if (newPassword && newPassword.length < 12) {
+      setAccountError("New password must be at least 12 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setAccountError("New passwords do not match.");
+      return;
+    }
+
+    setAccountLoading(true);
+    try {
+      const response = await fetch("/api/admin/account", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword,
+          newUsername: newUsername.trim(),
+          newPassword,
+        }),
+      });
+
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        setAccountError(data.message || "Could not update account.");
+        return;
+      }
+
+      setAccountMessage("Account updated. Redirecting to login...");
+      alert(data.message || "Account updated. Please log in again.");
+      router.replace("/admin");
+    } catch {
+      setAccountError("Something went wrong. Please try again.");
+    } finally {
+      setAccountLoading(false);
+    }
   };
 
   const currentTheme = themeOptions[theme];
@@ -280,14 +345,13 @@ export default function AdminDashboardPage() {
             <button className={`admin-nav ${adminTab === "projects" ? "active" : ""}`} onClick={() => setAdminTab("projects")}>▤ <span>Projects</span></button>
             <button className={`admin-nav ${adminTab === "skills" ? "active" : ""}`} onClick={() => setAdminTab("skills")}>✧ <span>Skills</span></button>
             <button className={`admin-nav ${adminTab === "appearance" ? "active" : ""}`} onClick={() => setAdminTab("appearance")}>◐ <span>Appearance</span></button>
+            <button className={`admin-nav ${adminTab === "account" ? "active" : ""}`} onClick={() => setAdminTab("account")}>⚙ <span>Account Settings</span></button>
           </aside>
-
           <div className="admin-main">
             <div className="admin-top">
               <div>
                 <p className="muted" style={{ margin:"0 0 5px", fontSize:12, letterSpacing:1, textTransform:"uppercase" }}>Workspace / Portfolio</p>
-                <h2 style={{ margin:0, fontSize:26 }}>{({ overview:"Dashboard overview", profile:"Profile settings", projects:"Manage projects", skills:"Manage skills", appearance:"Appearance & themes" } as const)[adminTab]}</h2>
-              </div>
+<h2 style={{ margin:0, fontSize:26 }}>{({ overview:"Dashboard overview", profile:"Profile settings", projects:"Manage projects", skills:"Manage skills", appearance:"Appearance & themes", account:"Account Settings" } as const)[adminTab]}</h2>              </div>
               <button className="button primary" onClick={handleLogout}>Log out</button>
             </div>
 
@@ -368,6 +432,56 @@ export default function AdminDashboardPage() {
                 <span className="tag">Live preview</span><h2 style={{ color:currentTheme.accent, marginBottom:5 }}>Botany × Technology × AI</h2><p className="muted" style={{ marginTop:0 }}>This is how your selected color template will look.</p><button className="button primary">Accent button</button>
               </div>
               <button className="tiny" style={{ marginTop:20 }} onClick={resetAll}>Reset portfolio content and theme</button>
+            </div>}
+
+            {adminTab === "account" && <div className="admin-panel">
+              <h3 style={{ marginTop:0 }}>Account Settings</h3>
+              <p className="muted">Current username: <strong>{currentUsername || "Loading..."}</strong></p>
+
+              <form onSubmit={handleAccountUpdate}>
+                <input
+                  type="password"
+                  placeholder="Current password"
+                  value={currentPassword}
+                  onChange={(event) => setCurrentPassword(event.target.value)}
+                  autoComplete="current-password"
+                  required
+                />
+                <input
+                  type="text"
+                  placeholder="New username (leave blank to keep current)"
+                  value={newUsername}
+                  onChange={(event) => setNewUsername(event.target.value)}
+                  minLength={3}
+                  maxLength={40}
+                  autoComplete="username"
+                />
+                <input
+                  type="password"
+                  placeholder="New password (at least 12 characters)"
+                  value={newPassword}
+                  onChange={(event) => setNewPassword(event.target.value)}
+                  autoComplete="new-password"
+                />
+                <input
+                  type="password"
+                  placeholder="Confirm new password"
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  autoComplete="new-password"
+                />
+
+                {accountError && <p style={{ color:"#dc2626" }}>{accountError}</p>}
+                {accountMessage && <p style={{ color:"green" }}>{accountMessage}</p>}
+
+                <button className="button primary" type="submit" disabled={accountLoading}>
+                  {accountLoading ? "Saving..." : "Save account changes"}
+                </button>
+              </form>
+
+              <p className="muted" style={{ fontSize:13 }}>
+                After saving, you will be signed out. Log in again with your updated credentials.
+              </p>
             </div>}
           </div>
         </section>}

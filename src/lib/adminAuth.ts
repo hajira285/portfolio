@@ -1,10 +1,14 @@
 
 import { createHmac, timingSafeEqual } from "crypto";
+import { neon } from "@neondatabase/serverless";
 
-export function verifyAdminSession(request: Request): boolean {
+export async function verifyAdminSession(
+  request: Request
+): Promise<boolean> {
   const secret = process.env.ADMIN_SESSION_SECRET;
+  const databaseUrl = process.env.DATABASE_URL;
 
-  if (!secret) return false;
+  if (!secret || !databaseUrl) return false;
 
   const cookieHeader = request.headers.get("cookie") || "";
 
@@ -39,11 +43,27 @@ export function verifyAdminSession(request: Request): boolean {
       Buffer.from(payload, "base64url").toString("utf8")
     );
 
-    return (
-      typeof data.expires === "number" &&
-      data.expires > Date.now()
-    );
-  } catch {
+    if (
+      typeof data.expires !== "number" ||
+      data.expires <= Date.now() ||
+      typeof data.sessionVersion !== "number"
+    ) {
+      return false;
+    }
+
+    const sql = neon(databaseUrl);
+
+    const result = await sql`
+      SELECT session_version
+      FROM admin_credentials
+      WHERE id = 1
+    `;
+
+    if (result.length === 0) return false;
+
+    return Number(result[0].session_version) === data.sessionVersion;
+  } catch (error) {
+    console.error("Admin session verification error:", error);
     return false;
   }
 }
