@@ -1,83 +1,202 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 
-type Project = { id: number; title: string; description: string; tech: string; link: string };
-type ThemeName = "botanical" | "midnight" | "ocean" | "terracotta" | "purple";
-type PortfolioState = { projects: Project[]; skills: string[]; photo: string; theme: ThemeName };
-const defaultProjects: Project[] = [
-  { id: 1, title: "The Gardeners", description: "A community concept for plant lovers and gardening enthusiasts.", tech: "Next.js, Tailwind CSS", link: "" },
-  { id: 2, title: "PlantWise", description: "A plant-learning concept that makes botanical knowledge more accessible.", tech: "Next.js, TypeScript", link: "" },
-  { id: 3, title: "Personal Portfolio", description: "My journey in botany, technology, AI, and creative development.", tech: "Next.js, TypeScript, Tailwind CSS", link: "" },
-];
-const defaultSkills = ["Botany", "Plant Science", "HTML", "Next.js", "TypeScript", "Tailwind CSS", "AI Learning", "MS Excel", "Canva", "Communication", "Organic Gardening"];
-const themeOptions: Record<ThemeName, { label: string; bg: string; card: string; text: string; muted: string; accent: string; border: string }> = {
-  botanical: { label: "Botanical", bg: "#f4f5ed", card: "#ffffff", text: "#24392d", muted: "#718075", accent: "#477252", border: "#dce5d9" },
-  midnight: { label: "Midnight", bg: "#101827", card: "#1a2639", text: "#edf4ff", muted: "#9eafc7", accent: "#69caff", border: "#2d3c53" },
-  ocean: { label: "Ocean Blue", bg: "#edf5f8", card: "#ffffff", text: "#17384a", muted: "#668493", accent: "#247c9d", border: "#d3e5eb" },
-  terracotta: { label: "Terracotta", bg: "#f8f1eb", card: "#fffaf6", text: "#49342b", muted: "#92776a", accent: "#b76545", border: "#ead8cd" },
-  purple: {
-  label: "Purple Bloom",
-  bg: "#f5f0fa",
-  card: "#ffffff",
-  text: "#352344",
-  muted: "#887397",
-  accent: "#8957b5",
-  border: "#e4d8ef"
-},
+type Project = {
+  id: number;
+  title: string;
+  description: string;
+  tech: string;
+  link: string;
 };
+
+type ThemeName = "botanical" | "midnight" | "purple";
+type AppearanceMode = "light" | "dark";
+
+type PortfolioState = {
+  projects: Project[];
+  skills: string[];
+  photo: string;
+  theme: ThemeName;
+  mode: AppearanceMode;
+};
+
+const defaultProjects: Project[] = [
+  {
+    id: 1,
+    title: "The Gardeners",
+    description: "A community concept for plant lovers and gardening enthusiasts.",
+    tech: "Next.js, Tailwind CSS",
+    link: "",
+  },
+  {
+    id: 2,
+    title: "PlantWise",
+    description: "A plant-learning concept that makes botanical knowledge more accessible.",
+    tech: "Next.js, TypeScript",
+    link: "",
+  },
+  {
+    id: 3,
+    title: "Personal Portfolio",
+    description: "My journey in botany, technology, AI, and creative development.",
+    tech: "Next.js, TypeScript, Tailwind CSS",
+    link: "",
+  },
+];
+
+const defaultSkills = [
+  "Botany",
+  "Plant Science",
+  "HTML",
+  "Next.js",
+  "TypeScript",
+  "Tailwind CSS",
+  "AI Learning",
+  "MS Excel",
+  "Canva",
+  "Communication",
+  "Organic Gardening",
+];
+
+const themeOptions: Record<
+  ThemeName,
+  {
+    label: string;
+    bg: string;
+    card: string;
+    text: string;
+    muted: string;
+    accent: string;
+    border: string;
+  }
+> = {
+  botanical: {
+    label: "Botanical",
+    bg: "#f4f5ed",
+    card: "#ffffff",
+    text: "#24392d",
+    muted: "#718075",
+    accent: "#477252",
+    border: "#dce5d9",
+  },
+  midnight: {
+    label: "Midnight",
+    bg: "#edf1f8",
+    card: "#ffffff",
+    text: "#17243a",
+    muted: "#687994",
+    accent: "#477fbd",
+    border: "#d6deeb",
+  },
+  purple: {
+    label: "Purple Bloom",
+    bg: "#f5f0fa",
+    card: "#ffffff",
+    text: "#352344",
+    muted: "#887397",
+    accent: "#8957b5",
+    border: "#e4d8ef",
+  },
+};
+
 const STORAGE_KEY = "hajira-portfolio-editor-v1";
+
+function getPalette(theme: ThemeName, mode: AppearanceMode) {
+  const base = themeOptions[theme];
+
+  if (mode === "light") return base;
+
+  const darkAccents: Record<ThemeName, string> = {
+    botanical: "#8bc49a",
+    midnight: "#69caff",
+    purple: "#c49be8",
+  };
+
+  return {
+    ...base,
+    bg: "#101827",
+    card: "#1a2639",
+    text: "#edf4ff",
+    muted: "#9eafc7",
+    accent: darkAccents[theme],
+    border: "#2d3c53",
+  };
+}
 
 export default function AdminDashboardPage() {
   const router = useRouter();
+
   const [projects, setProjects] = useState<Project[]>(defaultProjects);
   const [skills, setSkills] = useState<string[]>(defaultSkills);
-  const [photo, setPhoto] = useState<string>("");
+  const [photo, setPhoto] = useState("");
   const [theme, setTheme] = useState<ThemeName>("botanical");
-  const [editing, setEditing] = useState(true);
+  const [mode, setMode] = useState<AppearanceMode>("light");
+
+  const [editing] = useState(true);
   const [ready, setReady] = useState(false);
   const [skillInput, setSkillInput] = useState("");
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [projectForm, setProjectForm] = useState({ title: "", description: "", tech: "", link: "" });
+  const [projectForm, setProjectForm] = useState({
+    title: "",
+    description: "",
+    tech: "",
+    link: "",
+  });
+
   const [menuOpen, setMenuOpen] = useState(false);
-const [adminTab, setAdminTab] = useState<
-  "overview" | "profile" | "projects" | "skills" | "appearance" | "account"
->("overview");
-const [currentUsername, setCurrentUsername] = useState("");
-const [currentPassword, setCurrentPassword] = useState("");
-const [newUsername, setNewUsername] = useState("");
-const [newPassword, setNewPassword] = useState("");
-const [confirmPassword, setConfirmPassword] = useState("");
-const [accountLoading, setAccountLoading] = useState(false);
-const [accountMessage, setAccountMessage] = useState("");
-const [accountError, setAccountError] = useState("");
+
+  const [adminTab, setAdminTab] = useState<
+    "overview" | "profile" | "projects" | "skills" | "appearance" | "account"
+  >("overview");
+
+  const [currentUsername, setCurrentUsername] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newUsername, setNewUsername] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [accountLoading, setAccountLoading] = useState(false);
+  const [accountMessage, setAccountMessage] = useState("");
+  const [accountError, setAccountError] = useState("");
+
   useEffect(() => {
     const loadPortfolio = async () => {
       try {
-        const sessionResponse = await fetch("/api/admin/session", { cache: "no-store" });
+        const sessionResponse = await fetch("/api/admin/session", {
+          cache: "no-store",
+        });
+
         if (!sessionResponse.ok) {
           router.replace("/admin");
           return;
         }
-const accountResponse = await fetch("/api/admin/account", {
-  cache: "no-store",
-});
 
-if (accountResponse.ok) {
-  const accountData = await accountResponse.json();
-  setCurrentUsername(accountData.username || "");
-}
-        const response = await fetch("/api/portfolio", { cache: "no-store" });
-        if (!response.ok) throw new Error("Could not load portfolio from Neon");
+        const accountResponse = await fetch("/api/admin/account", {
+          cache: "no-store",
+        });
+
+        if (accountResponse.ok) {
+          const accountData = await accountResponse.json();
+          setCurrentUsername(accountData.username || "");
+        }
+
+        const response = await fetch("/api/portfolio", {
+          cache: "no-store",
+        });
+
+        if (!response.ok) {
+          throw new Error("Could not load portfolio from Neon");
+        }
 
         const data = await response.json();
         let content = data.content as Partial<PortfolioState> | null;
 
-        // If Neon is empty, migrate this browser's existing portfolio data once.
         if (!content || Object.keys(content).length === 0) {
           const local = localStorage.getItem(STORAGE_KEY);
+
           content = local
             ? (JSON.parse(local) as Partial<PortfolioState>)
             : {
@@ -85,6 +204,7 @@ if (accountResponse.ok) {
                 skills: defaultSkills,
                 photo: "",
                 theme: "botanical",
+                mode: "light",
               };
 
           const saveResponse = await fetch("/api/portfolio", {
@@ -98,17 +218,36 @@ if (accountResponse.ok) {
           }
         }
 
-        if (Array.isArray(content.projects)) setProjects(content.projects);
-        if (Array.isArray(content.skills)) setSkills(content.skills);
-        if (typeof content.photo === "string") setPhoto(content.photo);
+        if (Array.isArray(content.projects)) {
+          setProjects(content.projects);
+        }
+
+        if (Array.isArray(content.skills)) {
+          setSkills(content.skills);
+        }
+
+        if (typeof content.photo === "string") {
+          setPhoto(content.photo);
+        }
+
         if (content.theme && content.theme in themeOptions) {
           setTheme(content.theme);
+        } else {
+          setTheme("botanical");
+        }
+
+        if (content.mode === "light" || content.mode === "dark") {
+          setMode(content.mode);
+        } else {
+          setMode("light");
         }
 
         setReady(true);
       } catch (error) {
         console.error("Portfolio loading error:", error);
-        alert("Could not load your portfolio from Neon. Please check your database connection and refresh.");
+        alert(
+          "Could not load your portfolio from Neon. Please check your database connection and refresh."
+        );
       }
     };
 
@@ -120,13 +259,23 @@ if (accountResponse.ok) {
 
     const timer = window.setTimeout(async () => {
       try {
+        const content: PortfolioState = {
+          projects,
+          skills,
+          photo,
+          theme,
+          mode,
+        };
+
         const response = await fetch("/api/portfolio", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ projects, skills, photo, theme }),
+          body: JSON.stringify(content),
         });
 
         if (!response.ok) throw new Error("Portfolio save failed");
+
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(content));
         console.log("Portfolio saved to Neon");
       } catch (error) {
         console.error("Portfolio save error:", error);
@@ -134,8 +283,7 @@ if (accountResponse.ok) {
     }, 700);
 
     return () => window.clearTimeout(timer);
-  }, [ready, projects, skills, photo, theme]);
-
+  }, [ready, projects, skills, photo, theme, mode]);
 
   const handleLogout = async () => {
     await fetch("/api/admin/logout", { method: "POST" });
@@ -153,16 +301,19 @@ if (accountResponse.ok) {
       setAccountError("Enter a new username or a new password.");
       return;
     }
+
     if (newPassword && newPassword.length < 12) {
       setAccountError("New password must be at least 12 characters.");
       return;
     }
+
     if (newPassword !== confirmPassword) {
       setAccountError("New passwords do not match.");
       return;
     }
 
     setAccountLoading(true);
+
     try {
       const response = await fetch("/api/admin/account", {
         method: "PUT",
@@ -175,6 +326,7 @@ if (accountResponse.ok) {
       });
 
       const data = await response.json();
+
       if (!response.ok || !data.success) {
         setAccountError(data.message || "Could not update account.");
         return;
@@ -190,35 +342,55 @@ if (accountResponse.ok) {
     }
   };
 
-  const currentTheme = themeOptions[theme];
+  const currentTheme = getPalette(theme, mode);
+
   const clearProjectForm = () => {
-    setProjectForm({ title: "", description: "", tech: "", link: "" });
+    setProjectForm({
+      title: "",
+      description: "",
+      tech: "",
+      link: "",
+    });
     setEditingId(null);
   };
 
   const handlePhotoUpload = (file?: File) => {
     if (!file) return;
+
     if (!file.type.startsWith("image/")) {
       alert("Please select an image file.");
       return;
     }
+
     const reader = new FileReader();
+
     reader.onload = () => {
       const image = new Image();
+
       image.onload = () => {
         const canvas = document.createElement("canvas");
         const maxSize = 800;
-        const scale = Math.min(1, maxSize / Math.max(image.width, image.height));
+        const scale = Math.min(
+          1,
+          maxSize / Math.max(image.width, image.height)
+        );
+
         canvas.width = Math.max(1, Math.round(image.width * scale));
         canvas.height = Math.max(1, Math.round(image.height * scale));
+
         const context = canvas.getContext("2d");
         if (!context) return;
+
         context.drawImage(image, 0, 0, canvas.width, canvas.height);
         setPhoto(canvas.toDataURL("image/jpeg", 0.72));
       };
-      image.onerror = () => alert("Could not read that image. Please try another photo.");
+
+      image.onerror = () =>
+        alert("Could not read that image. Please try another photo.");
+
       image.src = String(reader.result);
     };
+
     reader.onerror = () => alert("Photo upload failed. Please try again.");
     reader.readAsDataURL(file);
   };
@@ -228,47 +400,80 @@ if (accountResponse.ok) {
       alert("Please add a project title first.");
       return;
     }
+
     if (editingId !== null) {
-      setProjects((items) => items.map((item) => item.id === editingId ? { ...item, ...projectForm } : item));
+      setProjects((items) =>
+        items.map((item) =>
+          item.id === editingId ? { ...item, ...projectForm } : item
+        )
+      );
     } else {
-      setProjects((items) => [...items, { id: Date.now(), ...projectForm }]);
+      setProjects((items) => [
+        ...items,
+        { id: Date.now(), ...projectForm },
+      ]);
     }
+
     clearProjectForm();
   };
 
   const editProject = (project: Project) => {
     setEditingId(project.id);
-    setProjectForm({ title: project.title, description: project.description, tech: project.tech, link: project.link });
+    setProjectForm({
+      title: project.title,
+      description: project.description,
+      tech: project.tech,
+      link: project.link,
+    });
   };
 
   const removeProject = (id: number) => {
     if (!window.confirm("Remove this project from your portfolio?")) return;
+
     setProjects((items) => items.filter((item) => item.id !== id));
+
     if (editingId === id) clearProjectForm();
   };
 
   const addSkill = () => {
     const cleanSkill = skillInput.trim();
     if (!cleanSkill) return;
-    if (skills.some((item) => item.toLowerCase() === cleanSkill.toLowerCase())) {
+
+    if (
+      skills.some(
+        (item) => item.toLowerCase() === cleanSkill.toLowerCase()
+      )
+    ) {
       setSkillInput("");
       return;
     }
+
     setSkills((items) => [...items, cleanSkill]);
     setSkillInput("");
   };
 
   const resetAll = () => {
-    if (!window.confirm("Reset your projects, skills, photo and theme to the original defaults?")) return;
+    if (
+      !window.confirm(
+        "Reset your projects, skills, photo, theme and mode to the original defaults?"
+      )
+    ) {
+      return;
+    }
+
     setProjects(defaultProjects);
     setSkills(defaultSkills);
     setPhoto("");
     setTheme("botanical");
+    setMode("light");
     clearProjectForm();
   };
 
   return (
-    <main className="portfolio" style={{ background: currentTheme.bg, color: currentTheme.text }}>
+    <main
+      className="portfolio"
+      style={{ background: currentTheme.bg, color: currentTheme.text }}
+    >
       <style>{`
         * { box-sizing: border-box; }
         html { scroll-behavior: smooth; }
@@ -282,6 +487,7 @@ if (accountResponse.ok) {
         .mobilelinks { display:flex; flex-direction:column; gap:14px; padding:10px 0 20px; }
         .button { display:inline-flex; align-items:center; justify-content:center; gap:8px; border:1px solid ${currentTheme.border}; background:${currentTheme.card}; color:${currentTheme.text}; border-radius:30px; padding:11px 17px; text-decoration:none; cursor:pointer; transition:.2s; }
         .button:hover { transform:translateY(-2px); }
+        .button:disabled { opacity:.6; cursor:not-allowed; transform:none; }
         .primary { background:${currentTheme.accent}; border-color:${currentTheme.accent}; color:white; }
         .section { padding:78px 0; }
         .tag { display:inline-block; border:1px solid ${currentTheme.border}; border-radius:30px; padding:7px 12px; color:${currentTheme.accent}; background:${currentTheme.card}; font-size:12px; }
@@ -290,7 +496,6 @@ if (accountResponse.ok) {
         .muted { color:${currentTheme.muted}; line-height:1.8; }
         .heading { font-size:clamp(32px,5vw,48px); letter-spacing:-2px; margin:15px 0; }
         .profile { width:290px; height:290px; max-width:100%; object-fit:cover; border-radius:50%; border:8px solid ${currentTheme.card}; box-shadow:0 15px 45px #0001; }
-        .photoCircle { display:flex; justify-content:center; align-items:center; font-size:84px; font-weight:bold; color:white; background:linear-gradient(135deg,${currentTheme.accent},${currentTheme.muted}); }
         .grid3 { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; margin-top:28px; }
         .card { border:1px solid ${currentTheme.border}; background:${currentTheme.card}; border-radius:20px; padding:23px; }
         .skill { border:1px solid ${currentTheme.border}; background:${currentTheme.card}; border-radius:14px; padding:14px 16px; }
@@ -298,12 +503,7 @@ if (accountResponse.ok) {
         .project h3 { margin:0; font-size:21px; }
         .project p { margin:0; line-height:1.7; color:${currentTheme.muted}; }
         .tech { color:${currentTheme.accent}; font-size:13px; font-weight:bold; }
-        .editor { margin:25px 0; border:2px dashed ${currentTheme.accent}; border-radius:20px; padding:22px; background:${currentTheme.card}; }
-        .editor input,.editor textarea { width:100%; padding:12px; margin:7px 0 13px; border:1px solid ${currentTheme.border}; border-radius:10px; background:${currentTheme.bg}; color:${currentTheme.text}; }
-        .editor textarea { min-height:100px; resize:vertical; }
-        .skillchip { display:inline-flex; gap:8px; align-items:center; padding:7px 12px; border-radius:30px; border:1px solid ${currentTheme.border}; background:${currentTheme.bg}; color:${currentTheme.text}; margin:4px; }
         .tiny { border:1px solid ${currentTheme.border}; background:${currentTheme.bg}; color:${currentTheme.text}; border-radius:9px; padding:7px 10px; cursor:pointer; }
-        .themebtn { display:inline-flex; align-items:center; gap:9px; margin:5px; padding:9px 12px; border-radius:24px; border:1px solid ${currentTheme.border}; background:${currentTheme.card}; color:${currentTheme.text}; cursor:pointer; }
         .contactgrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:15px; margin-top:25px; }
         .footer { border-top:1px solid ${currentTheme.border}; padding:26px 0; color:${currentTheme.muted}; font-size:13px; }
         .mobilemenu { display:none; }
@@ -323,188 +523,514 @@ if (accountResponse.ok) {
         .admin-row { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; border:1px solid ${currentTheme.border}; background:${currentTheme.card}; border-radius:13px; padding:13px; margin:9px 0; }
         .theme-card { display:flex; align-items:center; gap:12px; min-width:180px; flex:1; padding:14px; border:1px solid ${currentTheme.border}; border-radius:14px; background:${currentTheme.card}; color:${currentTheme.text}; cursor:pointer; text-align:left; }
         .theme-swatch { width:34px; height:34px; flex:none; border-radius:50%; border:3px solid ${currentTheme.border}; }
-        @media(max-width:740px) { .admin-shell {grid-template-columns:1fr;padding:12px;} .admin-side {border-right:0;border-bottom:1px solid ${currentTheme.border};padding:4px 0 14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));} .admin-brand {grid-column:1/-1;padding:8px;} .admin-main {padding:8px 2px;} .admin-stats {grid-template-columns:1fr;} }
-        @media(max-width:740px) { .navlinks {display:none;} .mobilemenu{display:block;} .hero{grid-template-columns:1fr;text-align:center;padding-top:40px;} .hero h1{letter-spacing:-2px;} .heroactions{justify-content:center;} .grid3,.contactgrid{grid-template-columns:1fr;} .section{padding:55px 0;} .profile{width:235px;height:235px;} .heading{letter-spacing:-1px;} }
+        .mode-choice { flex:1; min-width:180px; padding:16px; border:1px solid ${currentTheme.border}; border-radius:14px; background:${currentTheme.card}; color:${currentTheme.text}; cursor:pointer; text-align:left; }
+        .mode-choice.active { outline:2px solid ${currentTheme.accent}; }
+        @media(max-width:740px) {
+          .admin-shell {grid-template-columns:1fr;padding:12px;}
+          .admin-side {border-right:0;border-bottom:1px solid ${currentTheme.border};padding:4px 0 14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}
+          .admin-brand {grid-column:1/-1;padding:8px;}
+          .admin-main {padding:8px 2px;}
+          .admin-stats {grid-template-columns:1fr;}
+        }
+        @media(max-width:740px) {
+          .navlinks {display:none;}
+          .mobilemenu{display:block;}
+          .hero{grid-template-columns:1fr;text-align:center;padding-top:40px;}
+          .hero h1{letter-spacing:-2px;}
+          .heroactions{justify-content:center;}
+          .grid3,.contactgrid{grid-template-columns:1fr;}
+          .section{padding:55px 0;}
+          .profile{width:235px;height:235px;}
+          .heading{letter-spacing:-1px;}
+        }
       `}</style>
+
       <div className="wrap">
         <nav className="nav">
-          <a href="#top" style={{ color: currentTheme.accent, fontWeight:800, textDecoration:"none", fontSize:22 }}>HS.</a>
-          <div className="navlinks"><a href="#about">About</a><a href="#skills">Skills</a><a href="#projects">Projects</a><a href="#contact">Contact</a></div>
-          <div style={{ display:"flex", gap:8 }}>
-            <button className="button" onClick={handleLogout}>Log out</button>
-            <button className="tiny mobilemenu" onClick={() => setMenuOpen((value) => !value)} aria-label="Toggle navigation">☰</button>
+          <a
+            href="#top"
+            style={{
+              color: currentTheme.accent,
+              fontWeight: 800,
+              textDecoration: "none",
+              fontSize: 22,
+            }}
+          >
+            HS.
+          </a>
+
+          <div className="navlinks">
+            <a href="#about">About</a>
+            <a href="#skills">Skills</a>
+            <a href="#projects">Projects</a>
+            <a href="#contact">Contact</a>
+          </div>
+
+          <div style={{ display: "flex", gap: 8 }}>
+            <button className="button" onClick={handleLogout}>
+              Log out
+            </button>
+            <button
+              className="tiny mobilemenu"
+              onClick={() => setMenuOpen((value) => !value)}
+              aria-label="Toggle navigation"
+            >
+              ☰
+            </button>
           </div>
         </nav>
-        {menuOpen && <div className="mobilelinks"><a href="#about" onClick={() => setMenuOpen(false)}>About</a><a href="#skills" onClick={() => setMenuOpen(false)}>Skills</a><a href="#projects" onClick={() => setMenuOpen(false)}>Projects</a><a href="#contact" onClick={() => setMenuOpen(false)}>Contact</a></div>}
 
-        {editing && <section className="admin-shell" aria-label="Portfolio admin panel">
-          <aside className="admin-side">
-            <div className="admin-brand">✦ Portfolio Admin</div>
-            <button className={`admin-nav ${adminTab === "overview" ? "active" : ""}`} onClick={() => setAdminTab("overview")}>▦ <span>Overview</span></button>
-            <button className={`admin-nav ${adminTab === "profile" ? "active" : ""}`} onClick={() => setAdminTab("profile")}>◎ <span>Profile</span></button>
-            <button className={`admin-nav ${adminTab === "projects" ? "active" : ""}`} onClick={() => setAdminTab("projects")}>▤ <span>Projects</span></button>
-            <button className={`admin-nav ${adminTab === "skills" ? "active" : ""}`} onClick={() => setAdminTab("skills")}>✧ <span>Skills</span></button>
-            <button className={`admin-nav ${adminTab === "appearance" ? "active" : ""}`} onClick={() => setAdminTab("appearance")}>◐ <span>Appearance</span></button>
-            <button className={`admin-nav ${adminTab === "account" ? "active" : ""}`} onClick={() => setAdminTab("account")}>⚙ <span>Account Settings</span></button>
-          </aside>
-          <div className="admin-main">
-            <div className="admin-top">
-              <div>
-                <p className="muted" style={{ margin:"0 0 5px", fontSize:12, letterSpacing:1, textTransform:"uppercase" }}>Workspace / Portfolio</p>
-<h2 style={{ margin:0, fontSize:26 }}>{({ overview:"Dashboard overview", profile:"Profile settings", projects:"Manage projects", skills:"Manage skills", appearance:"Appearance & themes", account:"Account Settings" } as const)[adminTab]}</h2>              </div>
-              <button className="button primary" onClick={handleLogout}>Log out</button>
-            </div>
-
-            {adminTab === "overview" && <>
-              <p className="muted" style={{ marginTop:0 }}>Welcome back. Manage your portfolio content and visual style from one place.</p>
-              <div className="admin-stats">
-                <div className="admin-stat"><span className="muted">Total projects</span><strong>{projects.length}</strong></div>
-                <div className="admin-stat"><span className="muted">Skills & interests</span><strong>{skills.length}</strong></div>
-                <div className="admin-stat"><span className="muted">Active theme</span><strong style={{ fontSize:20 }}>{themeOptions[theme].label}</strong></div>
-              </div>
-              <div className="admin-panel">
-                <h3 style={{ marginTop:0 }}>Quick actions</h3>
-                <div style={{ display:"flex", gap:10, flexWrap:"wrap" }}>
-                  <button className="button primary" onClick={() => { setAdminTab("projects"); clearProjectForm(); }}>＋ Add a project</button>
-                  <button className="button" onClick={() => setAdminTab("skills")}>＋ Manage skills</button>
-                  <button className="button" onClick={() => setAdminTab("appearance")}>Change colors</button>
-                </div>
-              </div>
-              <p className="muted" style={{ fontSize:13 }}>Changes are saved automatically to your connected portfolio database.</p>
-            </>}
-
-            {adminTab === "profile" && <div className="admin-panel">
-              <h3 style={{ marginTop:0 }}>Profile picture</h3>
-              <div style={{ display:"flex", alignItems:"center", gap:18, flexWrap:"wrap" }}>
-                {photo ? <img src={photo} alt="Current profile" style={{ width:116, height:116, borderRadius:"50%", objectFit:"cover", border:`4px solid ${currentTheme.card}` }} /> : <img src="/profile.png" alt="Profile preview" onError={(event) => { event.currentTarget.style.display = "none"; }} style={{ width:116, height:116, borderRadius:"50%", objectFit:"cover", border:`4px solid ${currentTheme.card}` }} />}
-                <div style={{ flex:1, minWidth:220 }}>
-                  <label htmlFor="portfolio-photo-upload" style={{ display:"block", fontWeight:700 }}>Upload a new photo</label>
-                  <input id="portfolio-photo-upload" type="file" accept="image/*" onChange={(event) => { handlePhotoUpload(event.target.files?.[0]); event.currentTarget.value = ""; }} />
-                  <p className="muted" style={{ margin:"0 0 10px", fontSize:13 }}>Choose an image from your device. The preview updates on your portfolio.</p>
-                  <button className="tiny" type="button" onClick={() => setPhoto("")}>Use default photo</button>
-                </div>
-              </div>
-              <div style={{ marginTop:24 }}><strong>Portfolio identity</strong><p className="muted" style={{ marginBottom:0 }}>Hajira SaadUllah · BS Botany · University of Sargodha</p><p className="muted" style={{ marginTop:5, fontSize:13 }}>Your public introduction and contact links remain unchanged in this version.</p></div>
-            </div>}
-
-            {adminTab === "projects" && <>
-              <div className="admin-panel">
-                <h3 style={{ marginTop:0 }}>{editingId === null ? "Add a new project" : "Edit project"}</h3>
-                <input placeholder="Project name" value={projectForm.title} onChange={(event) => setProjectForm((form) => ({ ...form, title:event.target.value }))} />
-                <textarea placeholder="Project description" value={projectForm.description} onChange={(event) => setProjectForm((form) => ({ ...form, description:event.target.value }))} />
-                <input placeholder="Technologies used" value={projectForm.tech} onChange={(event) => setProjectForm((form) => ({ ...form, tech:event.target.value }))} />
-                <input placeholder="Project URL (optional)" value={projectForm.link} onChange={(event) => setProjectForm((form) => ({ ...form, link:event.target.value }))} />
-                <div style={{ display:"flex", gap:9, flexWrap:"wrap" }}><button className="button primary" onClick={submitProject}>{editingId === null ? "＋ Add project" : "Save changes"}</button><button className="button" onClick={clearProjectForm}>Clear form</button></div>
-              </div>
-              <div className="admin-panel">
-                <h3 style={{ marginTop:0 }}>Your projects ({projects.length})</h3>
-                {projects.length === 0 && <p className="muted">No projects yet. Add your first project above.</p>}
-                {projects.map((project) => <div className="admin-row" key={project.id}>
-                  <div style={{ minWidth:0, flex:1 }}><strong>{project.title}</strong><p className="muted" style={{ margin:"4px 0 0", fontSize:13 }}>{project.tech || "No technologies listed"}</p></div>
-                  <div style={{ display:"flex", gap:7 }}><button className="tiny" type="button" onClick={() => { editProject(project); window.scrollTo({ top:0, behavior:"smooth" }); }}>Edit</button><button className="tiny" type="button" onClick={() => removeProject(project.id)}>Delete</button></div>
-                </div>)}
-              </div>
-            </>}
-
-            {adminTab === "skills" && <div className="admin-panel">
-              <h3 style={{ marginTop:0 }}>Skills & interests</h3>
-              <p className="muted" style={{ marginTop:0 }}>Show your growing toolkit across botany, technology and creativity.</p>
-              <div style={{ display:"flex", gap:9, flexWrap:"wrap", alignItems:"center" }}>
-                <input style={{ flex:"1 1 220px", margin:0 }} placeholder="Type a skill and press Enter" value={skillInput} onChange={(event) => setSkillInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") addSkill(); }} />
-                <button className="button primary" onClick={addSkill}>＋ Add skill</button>
-              </div>
-              <div style={{ display:"flex", gap:8, flexWrap:"wrap", marginTop:20 }}>
-                {skills.map((skill) => <span className="skillchip" key={skill}>{skill}<button className="tiny" onClick={() => setSkills((items) => items.filter((value) => value !== skill))} aria-label={`Remove ${skill}`}>×</button></span>)}
-              </div>
-            </div>}
-
-            {adminTab === "appearance" && <div className="admin-panel">
-              <h3 style={{ marginTop:0 }}>Choose your portfolio color template</h3>
-              <p className="muted" style={{ marginTop:0 }}>Preview a palette by selecting it. Your public portfolio colors update automatically.</p>
-              <div style={{ display:"flex", gap:12, flexWrap:"wrap" }}>
-                {(Object.keys(themeOptions) as ThemeName[]).map((name) => <button className="theme-card" key={name} onClick={() => setTheme(name)} style={{ outline:theme === name ? `2px solid ${themeOptions[name].accent}` : "none" }}>
-                  <span className="theme-swatch" style={{ background:`linear-gradient(135deg, ${themeOptions[name].bg} 50%, ${themeOptions[name].accent} 50%)` }} />
-                  <span style={{ flex:1 }}><strong>{themeOptions[name].label}</strong><span className="muted" style={{ display:"block", fontSize:12 }}>{theme === name ? "Currently selected" : "Select palette"}</span></span>
-                  {theme === name && <span style={{ color:themeOptions[name].accent, fontWeight:800 }}>✓</span>}
-                </button>)}
-              </div>
-              <div style={{ marginTop:24, padding:18, borderRadius:16, background:currentTheme.card, border:`1px solid ${currentTheme.border}` }}>
-                <span className="tag">Live preview</span><h2 style={{ color:currentTheme.accent, marginBottom:5 }}>Botany × Technology × AI</h2><p className="muted" style={{ marginTop:0 }}>This is how your selected color template will look.</p><button className="button primary">Accent button</button>
-              </div>
-              <button className="tiny" style={{ marginTop:20 }} onClick={resetAll}>Reset portfolio content and theme</button>
-            </div>}
-
-            {adminTab === "account" && <div className="admin-panel">
-              <h3 style={{ marginTop:0 }}>Account Settings</h3>
-              <p className="muted">Current username: <strong>{currentUsername || "Loading..."}</strong></p>
-
-              <form onSubmit={handleAccountUpdate}>
-                <input
-                  type="password"
-                  placeholder="Current password"
-                  value={currentPassword}
-                  onChange={(event) => setCurrentPassword(event.target.value)}
-                  autoComplete="current-password"
-                  required
-                />
-                <input
-                  type="text"
-                  placeholder="New username (leave blank to keep current)"
-                  value={newUsername}
-                  onChange={(event) => setNewUsername(event.target.value)}
-                  minLength={3}
-                  maxLength={40}
-                  autoComplete="username"
-                />
-                <input
-                  type="password"
-                  placeholder="New password (at least 12 characters)"
-                  value={newPassword}
-                  onChange={(event) => setNewPassword(event.target.value)}
-                  autoComplete="new-password"
-                />
-                <input
-                  type="password"
-                  placeholder="Confirm new password"
-                  value={confirmPassword}
-                  onChange={(event) => setConfirmPassword(event.target.value)}
-                  autoComplete="new-password"
-                />
-
-                {accountError && <p style={{ color:"#dc2626" }}>{accountError}</p>}
-                {accountMessage && <p style={{ color:"green" }}>{accountMessage}</p>}
-
-                <button className="button primary" type="submit" disabled={accountLoading}>
-                  {accountLoading ? "Saving..." : "Save account changes"}
-                </button>
-              </form>
-
-              <p className="muted" style={{ fontSize:13 }}>
-                After saving, you will be signed out. Log in again with your updated credentials.
-              </p>
-            </div>}
+        {menuOpen && (
+          <div className="mobilelinks">
+            <a href="#about" onClick={() => setMenuOpen(false)}>About</a>
+            <a href="#skills" onClick={() => setMenuOpen(false)}>Skills</a>
+            <a href="#projects" onClick={() => setMenuOpen(false)}>Projects</a>
+            <a href="#contact" onClick={() => setMenuOpen(false)}>Contact</a>
           </div>
-        </section>}
+        )}
+
+        {editing && (
+          <section className="admin-shell" aria-label="Portfolio admin panel">
+            <aside className="admin-side">
+              <div className="admin-brand">✦ Portfolio Admin</div>
+
+              <button className={`admin-nav ${adminTab === "overview" ? "active" : ""}`} onClick={() => setAdminTab("overview")}>▦ <span>Overview</span></button>
+              <button className={`admin-nav ${adminTab === "profile" ? "active" : ""}`} onClick={() => setAdminTab("profile")}>◎ <span>Profile</span></button>
+              <button className={`admin-nav ${adminTab === "projects" ? "active" : ""}`} onClick={() => setAdminTab("projects")}>▤ <span>Projects</span></button>
+              <button className={`admin-nav ${adminTab === "skills" ? "active" : ""}`} onClick={() => setAdminTab("skills")}>✧ <span>Skills</span></button>
+              <button className={`admin-nav ${adminTab === "appearance" ? "active" : ""}`} onClick={() => setAdminTab("appearance")}>◐ <span>Appearance</span></button>
+              <button className={`admin-nav ${adminTab === "account" ? "active" : ""}`} onClick={() => setAdminTab("account")}>⚙ <span>Account Settings</span></button>
+            </aside>
+
+            <div className="admin-main">
+              <div className="admin-top">
+                <div>
+                  <p className="muted" style={{ margin: "0 0 5px", fontSize: 12, letterSpacing: 1, textTransform: "uppercase" }}>
+                    Workspace / Portfolio
+                  </p>
+                  <h2 style={{ margin: 0, fontSize: 26 }}>
+                    {({
+                      overview: "Dashboard overview",
+                      profile: "Profile settings",
+                      projects: "Manage projects",
+                      skills: "Manage skills",
+                      appearance: "Appearance & themes",
+                      account: "Account Settings",
+                    } as const)[adminTab]}
+                  </h2>
+                </div>
+                <button className="button primary" onClick={handleLogout}>Log out</button>
+              </div>
+
+              {adminTab === "overview" && (
+                <>
+                  <p className="muted" style={{ marginTop: 0 }}>
+                    Welcome back. Manage your portfolio content and visual style from one place.
+                  </p>
+
+                  <div className="admin-stats">
+                    <div className="admin-stat">
+                      <span className="muted">Total projects</span>
+                      <strong>{projects.length}</strong>
+                    </div>
+                    <div className="admin-stat">
+                      <span className="muted">Skills & interests</span>
+                      <strong>{skills.length}</strong>
+                    </div>
+                    <div className="admin-stat">
+                      <span className="muted">Active theme</span>
+                      <strong style={{ fontSize: 20 }}>{themeOptions[theme].label}</strong>
+                    </div>
+                  </div>
+
+                  <div className="admin-panel">
+                    <h3 style={{ marginTop: 0 }}>Quick actions</h3>
+                    <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                      <button className="button primary" onClick={() => { setAdminTab("projects"); clearProjectForm(); }}>＋ Add a project</button>
+                      <button className="button" onClick={() => setAdminTab("skills")}>＋ Manage skills</button>
+                      <button className="button" onClick={() => setAdminTab("appearance")}>Change appearance</button>
+                    </div>
+                  </div>
+
+                  <p className="muted" style={{ fontSize: 13 }}>
+                    Changes are saved automatically to your connected portfolio database.
+                  </p>
+                </>
+              )}
+
+              {adminTab === "profile" && (
+                <div className="admin-panel">
+                  <h3 style={{ marginTop: 0 }}>Profile picture</h3>
+
+                  <div style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
+                    {photo ? (
+                      <img src={photo} alt="Current profile" style={{ width: 116, height: 116, borderRadius: "50%", objectFit: "cover", border: `4px solid ${currentTheme.card}` }} />
+                    ) : (
+                      <img src="/profile.png" alt="Profile preview" onError={(event) => { event.currentTarget.style.display = "none"; }} style={{ width: 116, height: 116, borderRadius: "50%", objectFit: "cover", border: `4px solid ${currentTheme.card}` }} />
+                    )}
+
+                    <div style={{ flex: 1, minWidth: 220 }}>
+                      <label htmlFor="portfolio-photo-upload" style={{ display: "block", fontWeight: 700 }}>
+                        Upload a new photo
+                      </label>
+                      <input
+                        id="portfolio-photo-upload"
+                        type="file"
+                        accept="image/*"
+                        onChange={(event) => {
+                          handlePhotoUpload(event.target.files?.[0]);
+                          event.currentTarget.value = "";
+                        }}
+                      />
+                      <p className="muted" style={{ margin: "0 0 10px", fontSize: 13 }}>
+                        Choose an image from your device. The preview updates on your portfolio.
+                      </p>
+                      <button className="tiny" type="button" onClick={() => setPhoto("")}>
+                        Use default photo
+                      </button>
+                    </div>
+                  </div>
+
+                  <div style={{ marginTop: 24 }}>
+                    <strong>Portfolio identity</strong>
+                    <p className="muted" style={{ marginBottom: 0 }}>
+                      Hajira SaadUllah · BS Botany · University of Sargodha
+                    </p>
+                    <p className="muted" style={{ marginTop: 5, fontSize: 13 }}>
+                      Your public introduction and contact links remain unchanged in this version.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {adminTab === "projects" && (
+                <>
+                  <div className="admin-panel">
+                    <h3 style={{ marginTop: 0 }}>
+                      {editingId === null ? "Add a new project" : "Edit project"}
+                    </h3>
+
+                    <input
+                      placeholder="Project name"
+                      value={projectForm.title}
+                      onChange={(event) => setProjectForm((form) => ({ ...form, title: event.target.value }))}
+                    />
+                    <textarea
+                      placeholder="Project description"
+                      value={projectForm.description}
+                      onChange={(event) => setProjectForm((form) => ({ ...form, description: event.target.value }))}
+                    />
+                    <input
+                      placeholder="Technologies used"
+                      value={projectForm.tech}
+                      onChange={(event) => setProjectForm((form) => ({ ...form, tech: event.target.value }))}
+                    />
+                    <input
+                      placeholder="Project URL (optional)"
+                      value={projectForm.link}
+                      onChange={(event) => setProjectForm((form) => ({ ...form, link: event.target.value }))}
+                    />
+
+                    <div style={{ display: "flex", gap: 9, flexWrap: "wrap" }}>
+                      <button className="button primary" onClick={submitProject}>
+                        {editingId === null ? "＋ Add project" : "Save changes"}
+                      </button>
+                      <button className="button" onClick={clearProjectForm}>Clear form</button>
+                    </div>
+                  </div>
+
+                  <div className="admin-panel">
+                    <h3 style={{ marginTop: 0 }}>Your projects ({projects.length})</h3>
+                    {projects.length === 0 && <p className="muted">No projects yet. Add your first project above.</p>}
+
+                    {projects.map((project) => (
+                      <div className="admin-row" key={project.id}>
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <strong>{project.title}</strong>
+                          <p className="muted" style={{ margin: "4px 0 0", fontSize: 13 }}>
+                            {project.tech || "No technologies listed"}
+                          </p>
+                        </div>
+                        <div style={{ display: "flex", gap: 7 }}>
+                          <button className="tiny" type="button" onClick={() => { editProject(project); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Edit</button>
+                          <button className="tiny" type="button" onClick={() => removeProject(project.id)}>Delete</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              {adminTab === "skills" && (
+                <div className="admin-panel">
+                  <h3 style={{ marginTop: 0 }}>Skills & interests</h3>
+                  <p className="muted" style={{ marginTop: 0 }}>
+                    Show your growing toolkit across botany, technology and creativity.
+                  </p>
+
+                  <div style={{ display: "flex", gap: 9, flexWrap: "wrap", alignItems: "center" }}>
+                    <input
+                      style={{ flex: "1 1 220px", margin: 0 }}
+                      placeholder="Type a skill and press Enter"
+                      value={skillInput}
+                      onChange={(event) => setSkillInput(event.target.value)}
+                      onKeyDown={(event) => { if (event.key === "Enter") addSkill(); }}
+                    />
+                    <button className="button primary" onClick={addSkill}>＋ Add skill</button>
+                  </div>
+
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 20 }}>
+                    {skills.map((skill) => (
+                      <span className="skillchip" key={skill}>
+                        {skill}
+                        <button className="tiny" onClick={() => setSkills((items) => items.filter((value) => value !== skill))} aria-label={`Remove ${skill}`}>×</button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {adminTab === "appearance" && (
+                <div className="admin-panel">
+                  <h3 style={{ marginTop: 0 }}>Color template</h3>
+                  <p className="muted" style={{ marginTop: 0 }}>
+                    Choose one of the three portfolio themes.
+                  </p>
+
+                  <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+                    {(Object.keys(themeOptions) as ThemeName[]).map((name) => (
+                      <button
+                        className="theme-card"
+                        key={name}
+                        onClick={() => setTheme(name)}
+                        style={{ outline: theme === name ? `2px solid ${themeOptions[name].accent}` : "none" }}
+                      >
+                        <span
+                          className="theme-swatch"
+                          style={{ background: `linear-gradient(135deg, ${themeOptions[name].bg} 50%, ${themeOptions[name].accent} 50%)` }}
+                        />
+                        <span style={{ flex: 1 }}>
+                          <strong>{themeOptions[name].label}</strong>
+                          <span className="muted" style={{ display: "block", fontSize: 12 }}>
+                            {theme === name ? "Currently selected" : "Select palette"}
+                          </span>
+                        </span>
+                        {theme === name && <span style={{ color: themeOptions[name].accent, fontWeight: 800 }}>✓</span>}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div style={{ marginTop: 28 }}>
+                    <h3>Display mode</h3>
+                    <p className="muted" style={{ marginTop: 0 }}>
+                      Choose whether your portfolio uses light or dark mode by default.
+                    </p>
+
+                    <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+                      <button
+                        className={`mode-choice ${mode === "light" ? "active" : ""}`}
+                        onClick={() => setMode("light")}
+                      >
+                        <strong>☀️ Light mode</strong>
+                        <p className="muted" style={{ marginBottom: 0, fontSize: 13 }}>
+                          Bright backgrounds and soft colors
+                        </p>
+                        {mode === "light" && <span style={{ color: currentTheme.accent }}>✓ Selected</span>}
+                      </button>
+
+                      <button
+                        className={`mode-choice ${mode === "dark" ? "active" : ""}`}
+                        onClick={() => setMode("dark")}
+                      >
+                        <strong>🌙 Dark mode</strong>
+                        <p className="muted" style={{ marginBottom: 0, fontSize: 13 }}>
+                          Dark backgrounds and comfortable contrast
+                        </p>
+                        {mode === "dark" && <span style={{ color: currentTheme.accent }}>✓ Selected</span>}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div style={{ marginTop: 24, padding: 18, borderRadius: 16, background: currentTheme.card, border: `1px solid ${currentTheme.border}` }}>
+                    <span className="tag">Live preview</span>
+                    <h2 style={{ color: currentTheme.accent, marginBottom: 5 }}>
+                      Botany × Technology × AI
+                    </h2>
+                    <p className="muted" style={{ marginTop: 0 }}>
+                      {themeOptions[theme].label} · {mode === "light" ? "Light mode" : "Dark mode"}
+                    </p>
+                    <button className="button primary">Accent button</button>
+                  </div>
+
+                  <button className="tiny" style={{ marginTop: 20 }} onClick={resetAll}>
+                    Reset portfolio content and appearance
+                  </button>
+                </div>
+              )}
+
+              {adminTab === "account" && (
+                <div className="admin-panel">
+                  <h3 style={{ marginTop: 0 }}>Account Settings</h3>
+                  <p className="muted">
+                    Current username: <strong>{currentUsername || "Loading..."}</strong>
+                  </p>
+
+                  <form onSubmit={handleAccountUpdate}>
+                    <input
+                      type="password"
+                      placeholder="Current password"
+                      value={currentPassword}
+                      onChange={(event) => setCurrentPassword(event.target.value)}
+                      autoComplete="current-password"
+                      required
+                    />
+                    <input
+                      type="text"
+                      placeholder="New username (leave blank to keep current)"
+                      value={newUsername}
+                      onChange={(event) => setNewUsername(event.target.value)}
+                      minLength={3}
+                      maxLength={40}
+                      autoComplete="username"
+                    />
+                    <input
+                      type="password"
+                      placeholder="New password (at least 12 characters)"
+                      value={newPassword}
+                      onChange={(event) => setNewPassword(event.target.value)}
+                      autoComplete="new-password"
+                    />
+                    <input
+                      type="password"
+                      placeholder="Confirm new password"
+                      value={confirmPassword}
+                      onChange={(event) => setConfirmPassword(event.target.value)}
+                      autoComplete="new-password"
+                    />
+
+                    {accountError && <p style={{ color: "#dc2626" }}>{accountError}</p>}
+                    {accountMessage && <p style={{ color: "green" }}>{accountMessage}</p>}
+
+                    <button className="button primary" type="submit" disabled={accountLoading}>
+                      {accountLoading ? "Saving..." : "Save account changes"}
+                    </button>
+                  </form>
+
+                  <p className="muted" style={{ fontSize: 13 }}>
+                    After saving, you will be signed out. Log in again with your updated credentials.
+                  </p>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
 
         <section className="hero" id="top">
           <div>
             <span className="tag">🌱 Botany × Technology × AI</span>
-            <h1>Hi, I’m <span style={{ color:currentTheme.accent }}>Hajira</span> SaadUllah.</h1>
-            <p className="muted" style={{ fontSize:17, maxWidth:550 }}>BS Botany student exploring the intersection of plant science, technology, artificial intelligence, and sustainable agriculture.</p>
-            <div className="heroactions" style={{ display:"flex", gap:12, flexWrap:"wrap", marginTop:24 }}><a className="button primary" href="#projects">Explore projects ↗</a><a className="button" href="#contact">Let’s connect</a></div>
-            <p className="muted" style={{ marginTop:25, fontSize:13 }}>University of Sargodha · Pakistan</p>
+            <h1>Hi, I’m <span style={{ color: currentTheme.accent }}>Hajira</span> SaadUllah.</h1>
+            <p className="muted" style={{ fontSize: 17, maxWidth: 550 }}>
+              BS Botany student exploring the intersection of plant science, technology, artificial intelligence, and sustainable agriculture.
+            </p>
+            <div className="heroactions" style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 24 }}>
+              <a className="button primary" href="#projects">Explore projects ↗</a>
+              <a className="button" href="#contact">Let’s connect</a>
+            </div>
+            <p className="muted" style={{ marginTop: 25, fontSize: 13 }}>
+              University of Sargodha · Pakistan
+            </p>
           </div>
-          <div style={{ display:"flex", justifyContent:"center" }}>{photo ? <img className="profile" src={photo} alt="Profile" /> : <img className="profile" src="/profile.png" alt="Profile" onError={(event) => { event.currentTarget.style.display = "none"; }} />}</div>
+
+          <div style={{ display: "flex", justifyContent: "center" }}>
+            {photo ? (
+              <img className="profile" src={photo} alt="Profile" />
+            ) : (
+              <img className="profile" src="/profile.png" alt="Profile" onError={(event) => { event.currentTarget.style.display = "none"; }} />
+            )}
+          </div>
         </section>
 
         <section id="about" className="section">
-          <span className="tag">01 — About me</span><h2 className="heading">Curiosity drives everything I build.</h2>
-          <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(240px,1fr))", gap:18 }}><p className="muted">I’m a Botany student with a growing passion for technology and innovation. I enjoy exploring how plants, ecosystems, and technology connect—and how we can use that knowledge to solve real-world problems.</p><p className="muted">I’m learning web development and AI while building projects. My long-term goal is to bring technology into plant science, research, and sustainable agriculture.</p></div>
+          <span className="tag">01 — About me</span>
+          <h2 className="heading">Curiosity drives everything I build.</h2>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))", gap: 18 }}>
+            <p className="muted">
+              I’m a Botany student with a growing passion for technology and innovation. I enjoy exploring how plants, ecosystems, and technology connect—and how we can use that knowledge to solve real-world problems.
+            </p>
+            <p className="muted">
+              I’m learning web development and AI while building projects. My long-term goal is to bring technology into plant science, research, and sustainable agriculture.
+            </p>
+          </div>
         </section>
-        <section id="skills" className="section"><span className="tag">02 — Skills & interests</span><h2 className="heading">Things I’m exploring.</h2><p className="muted">My growing toolkit across science and technology.</p><div className="grid3">{skills.map((skill) => <div className="skill" key={skill}><span style={{ color:currentTheme.accent }}>✦ </span>{skill}</div>)}</div></section>
-        <section id="projects" className="section"><span className="tag">03 — Projects</span><h2 className="heading">Things I’ve been building.</h2><p className="muted">Ideas, experiments, and projects along my learning journey.</p><div className="grid3">{projects.map((project) => <article className="card project" key={project.id}><div style={{ color:currentTheme.accent, fontSize:27 }}>✳</div><h3>{project.title}</h3><p>{project.description}</p><div className="tech">{project.tech}</div>{project.link.trim() !== "" && <a className="button" href={project.link} target="_blank" rel="noreferrer">Visit project ↗</a>}{editing && <div style={{ display:"flex", gap:8, marginTop:"auto" }}><button className="tiny" onClick={() => editProject(project)}>Edit</button><button className="tiny" onClick={() => removeProject(project.id)}>Delete</button></div>}</article>)}</div></section>
-        <section id="contact" className="section"><span className="tag">04 — Contact</span><h2 className="heading">Let’s connect & grow.</h2><p className="muted" style={{ maxWidth:620 }}>Open to learning, collaboration, research opportunities, and connecting with people who are passionate about science and technology.</p><div className="contactgrid"><a className="card" href="mailto:hajirasaadullah03@gmail.com" style={{ color:"inherit", textDecoration:"none" }}><h3>✉ Email</h3><p className="muted">Get in touch</p></a><a className="card" href="https://github.com/hajira285" target="_blank" rel="noreferrer" style={{ color:"inherit", textDecoration:"none" }}><h3>⌘ GitHub</h3><p className="muted">Explore my code</p></a><a className="card" href="https://www.linkedin.com/in/hajira-saadullah-414989409/" target="_blank" rel="noreferrer" style={{ color:"inherit", textDecoration:"none" }}><h3>in LinkedIn</h3><p className="muted">Connect professionally</p></a></div></section>
-        <footer className="footer"><div style={{ display:"flex", justifyContent:"space-between", gap:12, flexWrap:"wrap" }}><span>© 2026 Hajira SaadUllah</span><span>Built with curiosity & ☕</span></div></footer>
+
+        <section id="skills" className="section">
+          <span className="tag">02 — Skills & interests</span>
+          <h2 className="heading">Things I’m exploring.</h2>
+          <p className="muted">My growing toolkit across science and technology.</p>
+          <div className="grid3">
+            {skills.map((skill) => (
+              <div className="skill" key={skill}>
+                <span style={{ color: currentTheme.accent }}>✦ </span>{skill}
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section id="projects" className="section">
+          <span className="tag">03 — Projects</span>
+          <h2 className="heading">Things I’ve been building.</h2>
+          <p className="muted">Ideas, experiments, and projects along my learning journey.</p>
+          <div className="grid3">
+            {projects.map((project) => (
+              <article className="card project" key={project.id}>
+                <div style={{ color: currentTheme.accent, fontSize: 27 }}>✳</div>
+                <h3>{project.title}</h3>
+                <p>{project.description}</p>
+                <div className="tech">{project.tech}</div>
+                {project.link.trim() !== "" && (
+                  <a className="button" href={project.link} target="_blank" rel="noreferrer">
+                    Visit project ↗
+                  </a>
+                )}
+                {editing && (
+                  <div style={{ display: "flex", gap: 8, marginTop: "auto" }}>
+                    <button className="tiny" onClick={() => editProject(project)}>Edit</button>
+                    <button className="tiny" onClick={() => removeProject(project.id)}>Delete</button>
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section id="contact" className="section">
+          <span className="tag">04 — Contact</span>
+          <h2 className="heading">Let’s connect & grow.</h2>
+          <p className="muted" style={{ maxWidth: 620 }}>
+            Open to learning, collaboration, research opportunities, and connecting with people who are passionate about science and technology.
+          </p>
+          <div className="contactgrid">
+            <a className="card" href="mailto:hajirasaadullah03@gmail.com" style={{ color: "inherit", textDecoration: "none" }}>
+              <h3>✉ Email</h3>
+              <p className="muted">Get in touch</p>
+            </a>
+            <a className="card" href="https://github.com/hajira285" target="_blank" rel="noreferrer" style={{ color: "inherit", textDecoration: "none" }}>
+              <h3>⌘ GitHub</h3>
+              <p className="muted">Explore my code</p>
+            </a>
+            <a className="card" href="https://www.linkedin.com/in/hajira-saadullah-414989409/" target="_blank" rel="noreferrer" style={{ color: "inherit", textDecoration: "none" }}>
+              <h3>in LinkedIn</h3>
+              <p className="muted">Connect professionally</p>
+            </a>
+          </div>
+        </section>
+
+        <footer className="footer">
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+            <span>© 2026 Hajira SaadUllah</span>
+            <span>Built with curiosity & ☕</span>
+          </div>
+        </footer>
       </div>
     </main>
   );
