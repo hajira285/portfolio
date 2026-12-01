@@ -3,9 +3,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { authClient } from "../../lib/auth-client";
 
 export default function AdminLogin() {
-  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("hajirasaadullah03@gmail.com");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -18,20 +19,18 @@ export default function AdminLogin() {
     setError("");
 
     try {
-      const response = await fetch("/api/admin/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
+      const { error } = await authClient.signIn.email({
+        email,
+        password,
       });
 
-      const data = await response.json();
-
-      if (!response.ok || !data.success) {
-        setError(data.message || "Login failed.");
+      if (error) {
+        setError(error.message || "Login failed.");
         return;
       }
 
       router.push("/admin/dashboard");
+      router.refresh();
     } catch {
       setError("Something went wrong. Please try again.");
     } finally {
@@ -46,7 +45,7 @@ export default function AdminLogin() {
         className="w-full max-w-md rounded-3xl border border-white/10 bg-white/5 p-8 shadow-2xl"
       >
         <div className="mb-7 text-center">
-          <div className="text-4xl mb-3">🌿</div>
+          <div className="mb-3 text-4xl">🌿</div>
           <h1 className="text-3xl font-bold text-white">
             Admin Login
           </h1>
@@ -56,13 +55,14 @@ export default function AdminLogin() {
         </div>
 
         <label className="mb-2 block text-sm text-gray-300">
-          Admin Username
+          Admin Email
         </label>
+
         <input
-          type="text"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          placeholder="Enter your admin username"
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="Enter your admin email"
           autoComplete="username"
           required
           className="mb-5 w-full rounded-xl border border-white/15 bg-black/20 p-4 text-white outline-none focus:border-emerald-400"

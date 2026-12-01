@@ -2,6 +2,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { authClient } from "../lib/auth-client";
 
 type Project = {
   id: number;
@@ -142,6 +144,9 @@ const palettes: Record<
 };
 
 export default function PortfolioPage() {
+  const router = useRouter();
+  const { data: session, isPending } = authClient.useSession();
+
   const [projects, setProjects] = useState<Project[]>(defaultProjects);
   const [skills, setSkills] = useState<string[]>(defaultSkills);
   const [photo, setPhoto] = useState("");
@@ -209,6 +214,12 @@ export default function PortfolioPage() {
   const dark = mode === "dark";
   const palette = palettes[theme];
   const colors = dark ? palette.dark : palette.light;
+
+  async function handleLogout() {
+    await authClient.signOut();
+    router.refresh();
+    router.push("/");
+  }
 
   const toggleMode = () => {
     const next: AppearanceMode = dark ? "light" : "dark";
@@ -308,14 +319,45 @@ export default function PortfolioPage() {
             <a href="#contact">Contact</a>
           </div>
 
-          <button
-            className="btn"
-            onClick={toggleMode}
-            aria-label={`Switch to ${dark ? "light" : "dark"} mode`}
-            title={`Switch to ${dark ? "light" : "dark"} mode`}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "flex-end",
+              gap: 10,
+              flexWrap: "wrap",
+            }}
           >
-            {dark ? "☀️ Light" : "🌙 Dark"}
-          </button>
+            {!isPending &&
+              (session ? (
+                <>
+                  <span className="muted" style={{ fontSize: 13 }}>
+                    Welcome, {session.user.name}
+                  </span>
+                  <button className="btn" onClick={handleLogout}>
+                    Log out
+                  </button>
+                </>
+              ) : (
+                <>
+                  <a className="btn" href="/login">
+                    Log in
+                  </a>
+                  <a className="btn primary" href="/signup">
+                    Sign up
+                  </a>
+                </>
+              ))}
+
+            <button
+              className="btn"
+              onClick={toggleMode}
+              aria-label={`Switch to ${dark ? "light" : "dark"} mode`}
+              title={`Switch to ${dark ? "light" : "dark"} mode`}
+            >
+              {dark ? "☀️ Light" : "🌙 Dark"}
+            </button>
+          </div>
         </nav>
 
         <section className="hero" id="top">
