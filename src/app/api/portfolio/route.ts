@@ -1,12 +1,19 @@
-
 import { neon } from "@neondatabase/serverless";
 import { NextResponse } from "next/server";
-import { verifyAdminSession } from "@/lib/adminAuth";
+import { getAdminSession } from "@/lib/better-auth-session";
 
 export async function GET() {
   try {
-    const sql = neon(process.env.DATABASE_URL!);
+    const databaseUrl = process.env.DATABASE_URL;
 
+    if (!databaseUrl) {
+      return NextResponse.json(
+        { success: false, message: "Database connection is not configured." },
+        { status: 500 }
+      );
+    }
+
+    const sql = neon(databaseUrl);
     const result = await sql`
       SELECT content, updated_at
       FROM portfolio_content
@@ -20,7 +27,6 @@ export async function GET() {
     });
   } catch (error) {
     console.error("Portfolio fetch error:", error);
-
     return NextResponse.json(
       { success: false, message: "Failed to load portfolio data" },
       { status: 500 }
@@ -29,17 +35,27 @@ export async function GET() {
 }
 
 export async function PUT(request: Request) {
-  // Only authenticated admins can save portfolio changes.
-  if (!(await verifyAdminSession(request))) {
+  const adminSession = await getAdminSession();
+
+  if (!adminSession) {
     return NextResponse.json(
-      { success: false, message: "Unauthorized. Please log in." },
+      { success: false, message: "Unauthorized. Admin access is required." },
       { status: 401 }
     );
   }
 
   try {
     const body = await request.json();
-    const sql = neon(process.env.DATABASE_URL!);
+    const databaseUrl = process.env.DATABASE_URL;
+
+    if (!databaseUrl) {
+      return NextResponse.json(
+        { success: false, message: "Database connection is not configured." },
+        { status: 500 }
+      );
+    }
+
+    const sql = neon(databaseUrl);
 
     await sql`
       INSERT INTO portfolio_content (id, content, updated_at)
@@ -56,7 +72,6 @@ export async function PUT(request: Request) {
     });
   } catch (error) {
     console.error("Portfolio save error:", error);
-
     return NextResponse.json(
       { success: false, message: "Failed to save portfolio" },
       { status: 500 }

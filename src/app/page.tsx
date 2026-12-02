@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
@@ -147,12 +146,24 @@ export default function PortfolioPage() {
   const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
 
+  const userRole = session
+    ? (session.user as typeof session.user & { role?: string }).role
+    : undefined;
+
+  const isAdmin = userRole === "admin";
+
   const [projects, setProjects] = useState<Project[]>(defaultProjects);
   const [skills, setSkills] = useState<string[]>(defaultSkills);
   const [photo, setPhoto] = useState("");
   const [theme, setTheme] = useState<ThemeName>("botanical");
   const [mode, setMode] = useState<AppearanceMode>("light");
   const [loaded, setLoaded] = useState(false);
+
+  // IDs of projects saved by the currently signed-in user.
+  const [favourites, setFavourites] = useState<number[]>([]);
+  const [favouritesLoading, setFavouritesLoading] = useState(false);
+  const [favouriteBusyId, setFavouriteBusyId] = useState<number | null>(null);
+  const [favouriteMessage, setFavouriteMessage] = useState("");
 
   useEffect(() => {
     let savedMode: string | null = null;
@@ -211,6 +222,54 @@ export default function PortfolioPage() {
       });
   }, []);
 
+  // Load favourites whenever the signed-in account changes.
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadFavourites() {
+      if (!session) {
+        setFavourites([]);
+        return;
+      }
+
+      setFavouritesLoading(true);
+
+      try {
+        const response = await fetch("/api/favourites", {
+          cache: "no-store",
+        });
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.message || "Could not load saved projects.");
+        }
+
+        if (!cancelled && Array.isArray(data.favourites)) {
+          setFavourites(
+            data.favourites
+              .map((id: unknown) => Number(id))
+              .filter((id: number) => Number.isInteger(id) && id > 0)
+          );
+        }
+      } catch (error) {
+        console.error("Favourite loading error:", error);
+        if (!cancelled) {
+          setFavouriteMessage("Could not load your saved projects. Please refresh.");
+        }
+      } finally {
+        if (!cancelled) {
+          setFavouritesLoading(false);
+        }
+      }
+    }
+
+    loadFavourites();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.user.id]);
+
   const dark = mode === "dark";
   const palette = palettes[theme];
   const colors = dark ? palette.dark : palette.light;
@@ -219,6 +278,60 @@ export default function PortfolioPage() {
     await authClient.signOut();
     router.refresh();
     router.push("/");
+  }
+
+  async function handleFavourite(projectId: number) {
+    if (!session) {
+      router.push("/login");
+      return;
+    }
+
+    if (favouriteBusyId !== null) return;
+
+    const alreadyFavourited = favourites.includes(projectId);
+    setFavouriteBusyId(projectId);
+    setFavouriteMessage("");
+
+    try {
+      const response = await fetch("/api/favourites", {
+        method: alreadyFavourited ? "DELETE" : "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ projectId }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        if (response.status === 401) {
+          router.push("/login");
+          return;
+        }
+        throw new Error(data.message || "Could not update favourite.");
+      }
+
+      setFavourites((current) =>
+        alreadyFavourited
+          ? current.filter((id) => id !== projectId)
+          : current.includes(projectId)
+            ? current
+            : [...current, projectId]
+      );
+
+      setFavouriteMessage(
+        alreadyFavourited
+          ? "Project removed from your saved projects."
+          : "Project added to your saved projects."
+      );
+    } catch (error) {
+      console.error("Favourite update error:", error);
+      setFavouriteMessage(
+        error instanceof Error ? error.message : "Could not update favourite."
+      );
+    } finally {
+      setFavouriteBusyId(null);
+    }
   }
 
   const toggleMode = () => {
@@ -254,6 +367,7 @@ export default function PortfolioPage() {
         .navlinks a:hover{opacity:1;color:${colors.accent}}
         .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid ${colors.border};background:${colors.card};color:${colors.text};border-radius:30px;padding:11px 17px;text-decoration:none;cursor:pointer;transition:.2s}
         .btn:hover{transform:translateY(-2px)}
+        .btn:disabled{opacity:.6;cursor:not-allowed;transform:none}
         .primary{background:${colors.accent};border-color:${colors.accent};color:white}
         .tag{display:inline-block;border:1px solid ${colors.border};border-radius:30px;padding:7px 12px;color:${colors.accent};background:${colors.card};font-size:12px}
         .hero{display:grid;grid-template-columns:1.15fr .85fr;align-items:center;gap:35px;padding:55px 0 80px}
@@ -268,6 +382,9 @@ export default function PortfolioPage() {
         .project h3{margin:0;font-size:21px}
         .project p{margin:0;line-height:1.7;color:${colors.muted}}
         .tech{color:${colors.accent};font-size:13px;font-weight:bold}
+        .project-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:auto}
+        .favourite-btn{min-height:42px}
+        .favourite-btn.saved{border-color:${colors.accent};color:${colors.accent}}
         .contactgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin-top:25px}
         .footer{border-top:1px solid ${colors.border};padding:26px 0;color:${colors.muted};font-size:13px}
         @media(max-width:740px){
@@ -328,12 +445,13 @@ export default function PortfolioPage() {
               flexWrap: "wrap",
             }}
           >
-            {!isPending &&
-              (session ? (
+            {!isPending && (
+              session && !isAdmin ? (
                 <>
                   <span className="muted" style={{ fontSize: 13 }}>
                     Welcome, {session.user.name}
                   </span>
+
                   <button className="btn" onClick={handleLogout}>
                     Log out
                   </button>
@@ -343,11 +461,13 @@ export default function PortfolioPage() {
                   <a className="btn" href="/login">
                     Log in
                   </a>
+
                   <a className="btn primary" href="/signup">
                     Sign up
                   </a>
                 </>
-              ))}
+              )
+            )}
 
             <button
               className="btn"
@@ -464,26 +584,64 @@ export default function PortfolioPage() {
             Ideas, experiments, and projects along my learning journey.
           </p>
 
-          <div className="grid3">
-            {projects.map((project) => (
-              <article className="card project" key={project.id}>
-                <div style={{ color: colors.accent, fontSize: 27 }}>✳</div>
-                <h3>{project.title}</h3>
-                <p>{project.description}</p>
-                <div className="tech">{project.tech}</div>
+          {favouriteMessage && (
+            <p className="muted" role="status" aria-live="polite">
+              {favouriteMessage}
+            </p>
+          )}
 
-                {project.link.trim() !== "" && (
-                  <a
-                    className="btn"
-                    href={project.link}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Visit project ↗
-                  </a>
-                )}
-              </article>
-            ))}
+          {session && favouritesLoading && (
+            <p className="muted">Loading your saved projects…</p>
+          )}
+
+          <div className="grid3">
+            {projects.map((project) => {
+              const isFavourited = favourites.includes(project.id);
+              const isBusy = favouriteBusyId === project.id;
+
+              return (
+                <article className="card project" key={project.id}>
+                  <div style={{ color: colors.accent, fontSize: 27 }}>✳</div>
+                  <h3>{project.title}</h3>
+                  <p>{project.description}</p>
+                  <div className="tech">{project.tech}</div>
+
+                  <div className="project-actions">
+                    {project.link.trim() !== "" && (
+                      <a
+                        className="btn"
+                        href={project.link}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Visit project ↗
+                      </a>
+                    )}
+
+                    <button
+                      type="button"
+                      className={`btn favourite-btn${isFavourited ? " saved" : ""}`}
+                      onClick={() => handleFavourite(project.id)}
+                      disabled={isBusy || favouritesLoading}
+                      aria-pressed={isFavourited}
+                      title={
+                        !session
+                          ? "Log in to save this project"
+                          : isFavourited
+                            ? "Remove from saved projects"
+                            : "Save this project"
+                      }
+                    >
+                      {isBusy
+                        ? "Saving…"
+                        : isFavourited
+                          ? "♥ Saved"
+                          : "♡ Save project"}
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </section>
 

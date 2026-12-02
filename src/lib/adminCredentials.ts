@@ -1,5 +1,3 @@
-
-import { neon } from "@neondatabase/serverless";
 import {
   randomBytes,
   scrypt as scryptCallback,
@@ -41,53 +39,4 @@ export async function verifyPassword(
   } catch {
     return false;
   }
-}
-
-export async function getAdminCredentials() {
-  const databaseUrl = process.env.DATABASE_URL;
-
-  if (!databaseUrl) {
-    throw new Error("DATABASE_URL is not configured.");
-  }
-
-  const sql = neon(databaseUrl);
-
-  const existing = await sql`
-    SELECT username, password_hash, session_version
-    FROM admin_credentials
-    WHERE id = 1
-  `;
-
-  if (existing.length > 0) {
-    return existing[0];
-  }
-
-  const initialPassword = process.env.ADMIN_PASSWORD;
-
-  if (!initialPassword) {
-    throw new Error("ADMIN_PASSWORD is not configured.");
-  }
-
-  const initialUsername = process.env.ADMIN_USERNAME || "admin";
-  const passwordHash = await hashPassword(initialPassword);
-
-  await sql`
-    INSERT INTO admin_credentials
-      (id, username, password_hash, session_version, updated_at)
-    VALUES
-      (1, ${initialUsername}, ${passwordHash}, 1, NOW())
-    ON CONFLICT (id) DO NOTHING
-  `;
-
-  const result = await sql`
-    SELECT username, password_hash, session_version
-    FROM admin_credentials
-    WHERE id = 1
-  `;
-
-  if (result.length === 0) {
-    throw new Error("Could not initialize admin account.");
-  }
-
-  return result[0];
 }

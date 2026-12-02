@@ -1,9 +1,9 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { authClient } from "@/lib/auth-client";
 
 type Project = {
   id: number;
@@ -22,6 +22,26 @@ type PortfolioState = {
   photo: string;
   theme: ThemeName;
   mode: AppearanceMode;
+};
+
+type AnalyticsData = {
+  stats: {
+    totalUsers: number;
+    activeSessions: number;
+    totalFavourites: number;
+    totalProjects: number;
+  };
+  recentUsers: {
+    id: string;
+    name: string;
+    email: string;
+    createdAt: string;
+  }[];
+  popularProjects: {
+    projectId: number;
+    title: string;
+    favourites: number;
+  }[];
 };
 
 const defaultProjects: Project[] = [
@@ -127,6 +147,16 @@ function getPalette(theme: ThemeName, mode: AppearanceMode) {
   };
 }
 
+function formatDate(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Date unavailable";
+
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
+}
+
 export default function AdminDashboardPage() {
   const router = useRouter();
 
@@ -162,14 +192,48 @@ export default function AdminDashboardPage() {
   const [accountMessage, setAccountMessage] = useState("");
   const [accountError, setAccountError] = useState("");
 
+  const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [analyticsError, setAnalyticsError] = useState("");
+
+  const loadAnalytics = async () => {
+    setAnalyticsLoading(true);
+    setAnalyticsError("");
+
+    try {
+      const response = await fetch("/api/admin/analytics", {
+        cache: "no-store",
+      });
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Could not load analytics.");
+      }
+
+      setAnalytics(data as AnalyticsData);
+    } catch (error) {
+      console.error("Analytics loading error:", error);
+      setAnalyticsError(
+        error instanceof Error
+          ? error.message
+          : "Could not load analytics. Please try again."
+      );
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  };
+
   useEffect(() => {
     const loadPortfolio = async () => {
       try {
-        const sessionResponse = await fetch("/api/admin/session", {
-          cache: "no-store",
-        });
+        const sessionResult = await authClient.getSession();
+        const session = sessionResult.data;
 
-        if (!sessionResponse.ok) {
+        const userRole = session
+          ? (session.user as typeof session.user & { role?: string }).role
+          : undefined;
+
+        if (!session || userRole !== "admin") {
           router.replace("/admin");
           return;
         }
@@ -243,6 +307,7 @@ export default function AdminDashboardPage() {
         }
 
         setReady(true);
+        void loadAnalytics();
       } catch (error) {
         console.error("Portfolio loading error:", error);
         alert(
@@ -252,6 +317,8 @@ export default function AdminDashboardPage() {
     };
 
     loadPortfolio();
+    // loadAnalytics is intentionally called after admin-session verification.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
   useEffect(() => {
@@ -286,8 +353,12 @@ export default function AdminDashboardPage() {
   }, [ready, projects, skills, photo, theme, mode]);
 
   const handleLogout = async () => {
-    await fetch("/api/admin/logout", { method: "POST" });
-    router.replace("/admin");
+    try {
+      await authClient.signOut();
+    } finally {
+      router.replace("/admin");
+      router.refresh();
+    }
   };
 
   const handleAccountUpdate = async (
@@ -515,8 +586,8 @@ export default function AdminDashboardPage() {
         .admin-main { min-width:0; padding:8px 8px 8px 4px; }
         .admin-top { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:22px; }
         .admin-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin:20px 0; }
-        .admin-stat { border:1px solid ${currentTheme.border}; background:${currentTheme.bg}; border-radius:16px; padding:18px; }
-        .admin-stat strong { display:block; font-size:28px; margin-top:8px; }
+        .admin-stat { border:1px solid ${currentTheme.border}; background:${currentTheme.bg}; border-radius:16px; padding:18px; min-width:0; }
+        .admin-stat strong { display:block; font-size:28px; margin-top:8px; overflow-wrap:anywhere; }
         .admin-panel { border:1px solid ${currentTheme.border}; background:${currentTheme.bg}; border-radius:18px; padding:20px; margin-top:16px; }
         .admin-panel input,.admin-panel textarea { width:100%; padding:12px; margin:7px 0 13px; border:1px solid ${currentTheme.border}; border-radius:10px; background:${currentTheme.card}; color:${currentTheme.text}; }
         .admin-panel textarea { min-height:100px; resize:vertical; }
@@ -525,12 +596,22 @@ export default function AdminDashboardPage() {
         .theme-swatch { width:34px; height:34px; flex:none; border-radius:50%; border:3px solid ${currentTheme.border}; }
         .mode-choice { flex:1; min-width:180px; padding:16px; border:1px solid ${currentTheme.border}; border-radius:14px; background:${currentTheme.card}; color:${currentTheme.text}; cursor:pointer; text-align:left; }
         .mode-choice.active { outline:2px solid ${currentTheme.accent}; }
+        .skillchip { display:inline-flex; align-items:center; gap:8px; padding:7px 9px 7px 13px; border:1px solid ${currentTheme.border}; border-radius:30px; background:${currentTheme.card}; }
+        .analytics-table { width:100%; border-collapse:collapse; font-size:13px; }
+        .analytics-table th,.analytics-table td { padding:12px 9px; text-align:left; border-bottom:1px solid ${currentTheme.border}; vertical-align:top; }
+        .analytics-table th { color:${currentTheme.muted}; font-weight:700; }
+        .analytics-table td { overflow-wrap:anywhere; }
+        .analytics-scroll { overflow-x:auto; }
         @media(max-width:740px) {
           .admin-shell {grid-template-columns:1fr;padding:12px;}
           .admin-side {border-right:0;border-bottom:1px solid ${currentTheme.border};padding:4px 0 14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}
           .admin-brand {grid-column:1/-1;padding:8px;}
           .admin-main {padding:8px 2px;}
+          .admin-stats {grid-template-columns:repeat(2,minmax(0,1fr));}
+        }
+        @media(max-width:480px) {
           .admin-stats {grid-template-columns:1fr;}
+          .analytics-table {min-width:520px;}
         }
         @media(max-width:740px) {
           .navlinks {display:none;}
@@ -625,12 +706,42 @@ export default function AdminDashboardPage() {
               {adminTab === "overview" && (
                 <>
                   <p className="muted" style={{ marginTop: 0 }}>
-                    Welcome back. Manage your portfolio content and visual style from one place.
+                    Welcome back. Monitor your community activity and manage your portfolio from one place.
                   </p>
+
+                  <div className="admin-top" style={{ marginBottom: 8 }}>
+                    <span className="muted" style={{ fontSize: 13 }}>
+                      {analyticsLoading ? "Updating community analytics..." : "Community analytics"}
+                    </span>
+                    <button className="button" onClick={() => void loadAnalytics()} disabled={analyticsLoading}>
+                      {analyticsLoading ? "Refreshing..." : "↻ Refresh analytics"}
+                    </button>
+                  </div>
+
+                  {analyticsError && (
+                    <div className="admin-panel" role="alert">
+                      <p style={{ color: "#dc2626", marginTop: 0 }}>{analyticsError}</p>
+                      <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>
+                        Check that the analytics API route and database table names are correct, then refresh.
+                      </p>
+                    </div>
+                  )}
 
                   <div className="admin-stats">
                     <div className="admin-stat">
-                      <span className="muted">Total projects</span>
+                      <span className="muted">Registered users</span>
+                      <strong>{analytics ? analytics.stats.totalUsers : "—"}</strong>
+                    </div>
+                    <div className="admin-stat">
+                      <span className="muted">Active sessions</span>
+                      <strong>{analytics ? analytics.stats.activeSessions : "—"}</strong>
+                    </div>
+                    <div className="admin-stat">
+                      <span className="muted">Project favourites</span>
+                      <strong>{analytics ? analytics.stats.totalFavourites : "—"}</strong>
+                    </div>
+                    <div className="admin-stat">
+                      <span className="muted">Portfolio projects</span>
                       <strong>{projects.length}</strong>
                     </div>
                     <div className="admin-stat">
@@ -644,6 +755,68 @@ export default function AdminDashboardPage() {
                   </div>
 
                   <div className="admin-panel">
+                    <h3 style={{ marginTop: 0 }}>Popular projects</h3>
+                    {!analytics && (
+                      <p className="muted">
+                        {analyticsLoading ? "Loading favourite activity..." : "Project popularity will appear here when analytics load."}
+                      </p>
+                    )}
+                    {analytics && analytics.popularProjects.length === 0 && (
+                      <p className="muted">No project favourites have been recorded yet.</p>
+                    )}
+                    {analytics?.popularProjects.map((project) => (
+                      <div className="admin-row" key={project.projectId}>
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <strong>{project.title}</strong>
+                          <p className="muted" style={{ margin: "4px 0 0", fontSize: 13 }}>
+                            Project ID: {project.projectId}
+                          </p>
+                        </div>
+                        <strong style={{ color: currentTheme.accent, whiteSpace: "nowrap" }}>
+                          {project.favourites} ♥
+                        </strong>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="admin-panel">
+                    <h3 style={{ marginTop: 0 }}>Recent signups</h3>
+                    {!analytics && (
+                      <p className="muted">
+                        {analyticsLoading ? "Loading registered users..." : "Recent users will appear here when analytics load."}
+                      </p>
+                    )}
+                    {analytics && analytics.recentUsers.length === 0 && (
+                      <p className="muted">No registered users found yet.</p>
+                    )}
+                    {analytics && analytics.recentUsers.length > 0 && (
+                      <div className="analytics-scroll">
+                        <table className="analytics-table">
+                          <thead>
+                            <tr>
+                              <th>Name</th>
+                              <th>Email</th>
+                              <th>Joined</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {analytics.recentUsers.map((user) => (
+                              <tr key={user.id}>
+                                <td>{user.name || "Unnamed user"}</td>
+                                <td>{user.email}</td>
+                                <td>{formatDate(user.createdAt)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                    <p className="muted" style={{ fontSize: 12, marginBottom: 0 }}>
+                      Showing the latest 8 registered accounts.
+                    </p>
+                  </div>
+
+                  <div className="admin-panel">
                     <h3 style={{ marginTop: 0 }}>Quick actions</h3>
                     <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                       <button className="button primary" onClick={() => { setAdminTab("projects"); clearProjectForm(); }}>＋ Add a project</button>
@@ -653,7 +826,10 @@ export default function AdminDashboardPage() {
                   </div>
 
                   <p className="muted" style={{ fontSize: 13 }}>
-                    Changes are saved automatically to your connected portfolio database.
+                    Active sessions counts non-expired login sessions stored in the database. It does not necessarily mean those users are online right now. Login history is not available from this count.
+                  </p>
+                  <p className="muted" style={{ fontSize: 13 }}>
+                    Portfolio changes are saved automatically to your connected database.
                   </p>
                 </>
               )}

@@ -1,15 +1,13 @@
-
 import { NextResponse } from "next/server";
+import { headers } from "next/headers";
 import { neon } from "@neondatabase/serverless";
-import { verifyAdminSession } from "@/lib/adminAuth";
-import {
-  getAdminCredentials,
-  hashPassword,
-  verifyPassword,
-} from "@/lib/adminCredentials";
+import { getAdminSession } from "@/lib/better-auth-session";
+import { auth } from "@/lib/auth";
 
-export async function GET(request: Request) {
-  if (!(await verifyAdminSession(request))) {
+export async function GET() {
+  const adminSession = await getAdminSession();
+
+  if (!adminSession) {
     return NextResponse.json(
       { success: false, message: "Unauthorized." },
       { status: 401 }
@@ -17,11 +15,26 @@ export async function GET(request: Request) {
   }
 
   try {
-    const admin = await getAdminCredentials();
+    const databaseUrl = process.env.DATABASE_URL;
+
+    if (!databaseUrl) {
+      return NextResponse.json(
+        { success: false, message: "Database connection is not configured." },
+        { status: 500 }
+      );
+    }
+
+    const sql = neon(databaseUrl);
+    const result = await sql`
+      SELECT username
+      FROM admin_credentials
+      WHERE id = 1
+      LIMIT 1
+    `;
 
     return NextResponse.json({
       success: true,
-      username: admin.username,
+      username: result[0]?.username ?? "",
     });
   } catch (error) {
     console.error("Account fetch error:", error);
@@ -34,7 +47,9 @@ export async function GET(request: Request) {
 }
 
 export async function PUT(request: Request) {
-  if (!(await verifyAdminSession(request))) {
+  const adminSession = await getAdminSession();
+
+  if (!adminSession) {
     return NextResponse.json(
       { success: false, message: "Unauthorized. Please log in again." },
       { status: 401 }
@@ -44,20 +59,14 @@ export async function PUT(request: Request) {
   try {
     const body = await request.json();
 
-    const currentPassword = body.currentPassword;
+    const currentPassword =
+      typeof body.currentPassword === "string" ? body.currentPassword : "";
     const newUsername =
-      typeof body.newUsername === "string"
-        ? body.newUsername.trim()
-        : "";
+      typeof body.newUsername === "string" ? body.newUsername.trim() : "";
     const newPassword =
-      typeof body.newPassword === "string"
-        ? body.newPassword
-        : "";
+      typeof body.newPassword === "string" ? body.newPassword : "";
 
-    if (
-      typeof currentPassword !== "string" ||
-      !currentPassword
-    ) {
+    if (!currentPassword) {
       return NextResponse.json(
         { success: false, message: "Enter your current password." },
         { status: 400 }
@@ -80,56 +89,77 @@ export async function PUT(request: Request) {
 
     if (newPassword && newPassword.length < 12) {
       return NextResponse.json(
-        { success: false, message: "New password must be at least 12 characters." },
+        {
+          success: false,
+          message: "New password must be at least 12 characters.",
+        },
         { status: 400 }
       );
     }
 
-    const admin = await getAdminCredentials();
+    // Change the real Better Auth password, not the old custom password hash.
+    if (newPassword) {
+      try {
+        await auth.api.changePassword({
+          body: {
+            currentPassword,
+            newPassword,
+            revokeOtherSessions: true,
+          },
+          headers: await headers(),
+        });
+      } catch (error) {
+        console.error("Better Auth password change error:", error);
 
-    const validPassword = await verifyPassword(
-      currentPassword,
-      admin.password_hash
-    );
+        return NextResponse.json(
+          {
+            success: false,
+            message: "Your current password is incorrect or the password could not be changed.",
+          },
+          { status: 401 }
+        );
+      }
+    } else {
+      // If only the username is changing, verify the current password first.
+      try {
+        await auth.api.verifyPassword({
+          body: { password: currentPassword },
+          headers: await headers(),
+        });
+      } catch (error) {
+        console.error("Better Auth password verification error:", error);
 
-    if (!validPassword) {
-      return NextResponse.json(
-        { success: false, message: "Your current password is incorrect." },
-        { status: 401 }
-      );
+        return NextResponse.json(
+          { success: false, message: "Your current password is incorrect." },
+          { status: 401 }
+        );
+      }
     }
 
-    const username = newUsername || admin.username;
-    const passwordHash = newPassword
-      ? await hashPassword(newPassword)
-      : admin.password_hash;
+    // The username is retained in the existing admin_credentials table because
+    // the current project uses it as an account-setting/display value.
+    if (newUsername) {
+      const databaseUrl = process.env.DATABASE_URL;
 
-    const sql = neon(process.env.DATABASE_URL!);
+      if (!databaseUrl) {
+        return NextResponse.json(
+          { success: false, message: "Database connection is not configured." },
+          { status: 500 }
+        );
+      }
 
-    await sql`
-      UPDATE admin_credentials
-      SET
-        username = ${username},
-        password_hash = ${passwordHash},
-        session_version = session_version + 1,
-        updated_at = NOW()
-      WHERE id = 1
-    `;
+      const sql = neon(databaseUrl);
+      await sql`
+        UPDATE admin_credentials
+        SET username = ${newUsername}, updated_at = NOW()
+        WHERE id = 1
+      `;
+    }
 
-    const response = NextResponse.json({
+    return NextResponse.json({
       success: true,
-      message: "Account updated successfully. Please log in again.",
+      message: "Account updated successfully.",
     });
-
-    response.cookies.set("admin_session", "", {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge: 0,
-    });
-
-    return response;
   } catch (error) {
     console.error("Account update error:", error);
 
